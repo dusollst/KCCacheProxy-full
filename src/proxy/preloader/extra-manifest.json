@@ -1,0 +1,144 @@
+{
+  "uiAssets": {
+    "arsenal": [
+      "arsenal_develop_preset.json", "arsenal_develop_preset.png",
+      "arsenal_sort.json", "arsenal_sort.png"
+    ],
+    "battle": [
+      "battle_balloon.json", "battle_balloon.png",
+      "battle_unit.json", "battle_unit.png"
+    ],
+    "battle_result": [
+      "battle_result_landing_625.json", "battle_result_landing_625.png"
+    ],
+    "common": [
+      "common_reward_count.json", "common_reward_count.png",
+      "common_selectable_event_reward.json", "common_selectable_event_reward.png",
+      "common_senka.json", "common_senka.png",
+      "common_stars.json", "common_stars.png"
+    ],
+    "duty": [
+      "fairy/1.png",
+      "fairy/2.png",
+      "fairy/xmas1.png",
+      "fairy/xmas2.png"
+    ],
+    "item": [
+      "fairy/1.png",
+      "fairy/2.png",
+      "fairy/xmas1.png",
+      "fairy/xmas2.png",
+      "item_ilist_pumpkin.json", "item_ilist_pumpkin.png",
+      "item_ilist_teruterubozu.json", "item_ilist_teruterubozu.png"
+    ],
+    "map": [
+      "map_enemy_bannerframes.json", "map_enemy_bannerframes.png"
+    ],
+    "port": [
+      "port_ships.json", "port_ships.png",
+      "port_skin_3k_huki.json", "port_skin_3k_huki.png"
+    ],
+    "record": [
+      "record_airbase_maint.json", "record_airbase_maint.png"
+    ],
+    "remodel": [
+      "remodel_hangarexpansion.json", "remodel_hangarexpansion.png",
+      "remodel_preset.json", "remodel_preset.png",
+      "remodel_preset_slot_text.json", "remodel_preset_slot_text.png",
+      "remodel_pumpkin.json", "remodel_pumpkin.png"
+    ],
+    "revamp": [
+      "revamp_main.json", "revamp_main.png",
+      "revamp_reset.json", "revamp_reset.png"
+    ],
+    "sally": [
+      "alert/alert_55.png",
+      "alert/alert_56.png",
+      "alert/alert_57.png",
+      "alert/alert_58.png",
+      "alert/alert_59.png",
+      "alert/alert_60.png",
+      "alert/alert_61.png",
+      "alert/alert_62.png"
+    ],
+    "title": [
+      "01.jpg",
+      "02.jpg",
+      "03.jpg",
+      "04.jpg",
+      "05.jpg",
+      "06.jpg",
+      "title2.jpg"
+    ],
+    "tutorial": [
+      "bg.png",
+      "crumb_bg.png",
+      "message_box.png",
+      "title_bg.png",
+      "tutorial_main.json", "tutorial_main.png"
+    ]
+  },
+  "panels": ["friendly_panel", "setsubun_panel"],
+  "specialCgShipIds": [
+    178, 184, 360, 364, 392, 411, 412, 446, 447, 541, 546, 553,
+    554, 571, 572, 573, 576, 577, 591, 592, 593, 601, 634, 635,
+    639, 640, 659, 694, 697, 724, 733, 748, 749, 911, 913, 916,
+    918, 944, 949, 954, 969, 1065, 1070, 1496
+  ],
+  "spRemodelShipIds": [
+    73, 119, 121, 136, 145, 149, 150, 151, 152, 196, 202, 203,
+    204, 215, 228, 242, 277, 278, 285, 293, 306, 307, 316, 318,
+    323, 324, 325, 330, 357, 369, 373, 396, 426, 501, 502, 579,
+    588, 593, 594, 610, 628, 651, 663, 667, 680, 688, 698, 710,
+    718, 883, 894, 911, 954, 955, 960, 1035
+  ],
+  "addImageSlotIds": [525, 526],
+  "excludeSlotResources": [
+    { "type": "item_character", "mst_id": 42 },
+    { "type": "item_up", "mst_id": 496 }
+  ],
+  "specificAlbumImageLists": {
+    "5026": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5027": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5256": { "typeList": ["character_up", "character_full"], "hasTaiha": true },
+    "5269": { "typeList": ["character_up", "character_full"], "hasTaiha": true },
+    "5275": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5276": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5277": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5278": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5279": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5280": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5281": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5282": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5283": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5284": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5285": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5286": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5287": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5288": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5289": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5290": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5291": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5292": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5293": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5294": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5295": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5296": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5297": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5298": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5299": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5300": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5301": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5302": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5303": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5304": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5305": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5306": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5357": { "typeList": ["character_up", "character_full"], "hasTaiha": true },
+    "5667": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5668": { "typeList": ["character_up", "character_full"], "hasTaiha": false },
+    "5669": { "typeList": ["character_up", "character_full"], "hasTaiha": false }
+  },
+  "furnitureExtraWdIds": [230],
+  "titlecallMax": { "1": 103, "2": 64 }
+}

@@ -14,7 +14,8 @@
     "package": "electron-forge package",
     "make": "electron-forge make",
     "publish": "electron-forge publish",
-    "lint": "echo \"No linting configured\""
+    "lint": "echo \"No linting configured\"",
+    "test:sync": "node --test test/slice1-store.test.js test/slice2-extract.test.js test/slice3-manifest.test.js test/slice4-cli.test.js"
   },
   "keywords": [],
   "author": {
