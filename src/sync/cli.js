@@ -1,11 +1,11 @@
 const fs = require('fs');
 const path = require('path');
-const { randomBytes } = require('crypto');
+const { randomBytes, createHash } = require('crypto');
 const { parseArgs: parseNodeArgs } = require('util');
 const { LayeredStore, assertSafeTargetDir } = require('./layered-store');
 const { extractRulesFromMainJs } = require('./mainjs-extract');
 const { buildManifest, CATEGORIES, normalizeStart2 } = require('./manifest-builder');
-const { auditManifest, formatAuditReport, expandSecondaryItems } = require('./auditor');
+const { auditManifest, formatAuditReport, expandSecondaryItems, validateMapChains } = require('./auditor');
 
 const defaultBaseDir = () => process.env.KCCP_BASE_DIR || path.resolve('cache');
 const SERVER = 'https://w15p.kancolle-server.com';
@@ -26,6 +26,7 @@ const USAGE = [
     '  --server <origin> --gadget <origin> --start2-file <path> | --start2-url <url>',
     '  --categories <csv> --ship-ids <csv> --equip-ids <csv> --furniture-ids <csv>',
     '  --include-friend-voices --include-abyssal-d',
+    '  --include-events --event-catalog <path> --include-historical-cg',
     '  --offline                  Use cached core and a local --start2-file',
     '  --concurrency <n> --timeout-ms <n> --max-retries <n>',
     '  --report-json <path> --help | -h'
@@ -33,8 +34,8 @@ const USAGE = [
 
 const flagOptions = (names, type) => Object.fromEntries(names.split(' ').map(name => [name, { type }]));
 const FLAGS = {
-    ...flagOptions('mode base target server gadget start2-file start2-url categories ship-ids equip-ids furniture-ids concurrency timeout-ms max-retries report-json', 'string'),
-    ...flagOptions('pin-base latest include-friend-voices include-abyssal-d offline', 'boolean'),
+    ...flagOptions('mode base target server gadget start2-file start2-url categories ship-ids equip-ids furniture-ids event-catalog concurrency timeout-ms max-retries report-json', 'string'),
+    ...flagOptions('pin-base latest include-friend-voices include-abyssal-d include-events include-historical-cg offline', 'boolean'),
     'protect-dir': { type: 'string', multiple: true },
     help: { type: 'boolean', short: 'h' }
 };
@@ -81,6 +82,8 @@ function parseArgs(argv) {
         start2File: args['start2-file'], start2Url: httpUrl(args['start2-url'] ?? START2, '--start2-url').href,
         categories, shipIds: ids('ship-ids'), equipIds: ids('equip-ids'), furnitureIds: ids('furniture-ids'),
         includeFriendVoices: !!args['include-friend-voices'], includeAbyssalArmorBreakD: !!args['include-abyssal-d'],
+        includeEvents: !!args['include-events'], includeHistoricalCg: !!args['include-historical-cg'],
+        eventCatalogPath: args['event-catalog'] && path.resolve(args['event-catalog']),
         offline: !!args.offline, reportJson: args['report-json'] && path.resolve(args['report-json']),
         concurrency: integer(args.concurrency ?? '6', 'concurrency', 1),
         timeoutMs: integer(args['timeout-ms'] ?? '30000', 'timeout-ms', 1),
@@ -174,7 +177,20 @@ async function bootstrap(store, options, warnings) {
     return { baseVersion, targetVersion, serverOrigin, versions, mainText: read(MAIN_PATH), results };
 }
 
-async function syncManifest(store, items, boot) {
+function loadEventCatalog(catalogPath) {
+    if (!catalogPath) return undefined;
+    try {
+        const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8').replace(/^\uFEFF/, ''));
+        if (!parsed || typeof parsed !== 'object' || (parsed.event != null && typeof parsed.event !== 'object')) {
+            throw new Error('Expected JSON object with event/historicalCg fields');
+        }
+        return parsed;
+    } catch (err) {
+        throw usageError(`Invalid --event-catalog (${err.message})`);
+    }
+}
+
+async function syncManifest(store, items, boot, { includeReceipts = false } = {}) {
     const syncedCore = new Set(boot.results.map(r => r.urlPath));
     const primary = items.filter(item => !syncedCore.has(item.urlPath));
     const result = await store.syncBatch(primary);
@@ -182,9 +198,15 @@ async function syncManifest(store, items, boot) {
     const primaryPaths = new Set(items.map(item => item.urlPath));
     const secondary = expandSecondaryItems(store, readable, boot).filter(item => !primaryPaths.has(item.urlPath));
     const extra = secondary.length ? (await store.syncBatch(secondary)).results : [];
+    const allResults = [...boot.results, ...result.results, ...extra];
     const summary = {};
-    for (const { status } of [...boot.results, ...result.results, ...extra]) summary[status] = (summary[status] || 0) + 1;
-    return { summary, secondary };
+    for (const { status } of allResults) summary[status] = (summary[status] || 0) + 1;
+    const receipts = includeReceipts ? allResults.filter(r => r.status !== 'cached').map(r => {
+        if (r.status !== 'downloaded_200') return r;
+        const buf = store.readCachedBuffer(r.urlPath);
+        return { status: r.status, urlPath: r.urlPath, bytes: r.bytes, sha256: buf ? createHash('sha256').update(buf).digest('hex') : null };
+    }) : undefined;
+    return { summary, secondary, receipts };
 }
 
 function writeReport(options, result) {
@@ -217,16 +239,23 @@ async function runCli(argv = process.argv.slice(2), { stdout = process.stdout, s
         const { baseVersion, targetVersion, serverOrigin, versions } = boot;
         const rules = extractRulesFromMainJs(boot.mainText);
         warnings.push(...rules.warnings);
-        const { items, countsByCategory } = buildManifest({ ...options, start2, rules, serverOrigin, versions, gameVersion: targetVersion });
-        const { summary, secondary } = syncing ? await syncManifest(store, items, boot)
-            : { summary: {}, secondary: expandSecondaryItems(store, items, boot) };
-        const audit = auditManifest(store, [...items, ...secondary], { includeDetails: !!options.reportJson });
+        const eventCatalog = loadEventCatalog(options.eventCatalogPath);
+        const { items, countsByCategory } = buildManifest({ ...options, start2, rules, serverOrigin, versions, gameVersion: targetVersion, eventCatalog });
+        const { summary, secondary, receipts } = syncing ? await syncManifest(store, items, boot, { includeReceipts: !!options.reportJson })
+            : { summary: {}, secondary: expandSecondaryItems(store, items, boot), receipts: undefined };
+        const allItems = [...items, ...secondary];
+        const audit = auditManifest(store, allItems, { includeDetails: !!options.reportJson });
+        const chainValidation = syncing ? validateMapChains(store, allItems, { requireFull: options.includeEvents }) : undefined;
         if (options.cliMode === 'dry-run') {
             const { upToDate, needsRevalidate, outdatedVersion, missingRequired, missingOptional } = audit.totals;
             Object.assign(summary, { cached: upToDate, would_revalidate: needsRevalidate, would_fetch: outdatedVersion + missingRequired + missingOptional });
         }
-        const exitCode = syncing && ERRORS.some(status => summary[status]) ? 1 : 0;
-        const result = { exitCode, baseVersion, targetVersion, warnings, countsByCategory, summary, audit };
+        const exitCode = syncing && (ERRORS.some(status => summary[status]) || (chainValidation && !chainValidation.ok)) ? 1 : 0;
+        const result = {
+            exitCode, baseVersion, targetVersion, warnings, countsByCategory, summary, audit,
+            ...(chainValidation && { chainValidation }),
+            ...(receipts && { receipts })
+        };
         if (options.reportJson) writeReport(options, result);
         stdout.write(formatAuditReport(audit, result) + '\n');
         if (options.cliMode !== 'audit') stdout.write(`${options.cliMode} ${JSON.stringify(summary)}\n`);

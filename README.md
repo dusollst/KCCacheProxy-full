@@ -31,6 +31,8 @@ The upstream `v3.1.5` preloader (`src/proxy/preload.js`) missed several newer Ka
   合并 `main.js` 实时提取的 UI 图集与静态补全表，修复 `world` 路径 404 Bug，扩展标题语音上限并对面板/图集/血条 JSON 做二级 PNG 展开。
 - **Seasonal & Shared-Album Classification**: Handles `getSpecificAlbumImageLoadList` rules and cleanly classifies known optional 404s (e.g. secondary/aux remodel `album_status`, optional `special_dmg`) as `expected_404` without hiding real errors.
   按客户端规则处理限定立绘与次级改造共享图鉴槽位，清晰区分预期 404 与真实网络/HTTP 错误。
+- **Phase-2 Multi-Phase Maps, HTML5 Events (`042..062`) & Historical CGs**: Always-on support for regular multi-phase maps (`5-6`, `7-2`, `7-3`, `7-5` expansion layers & `_2`/`_3` gauges), full `<area3><no2>[_<n>][_e]` gauge grammar + `img_l` light sheets, `ship/power_up{,_dmg}`, `map_fairy`, `bgm/port/000`, verified SE/useitem/tutorial sets, `EventConst` off-season audit gating, and `_info` map-chain validation. Opt-in `--include-events` adds the live-verified HTML5 Phase-2 event catalog (`042..062` maps/gauges/areas, event clear/intro UI, friendly/setsubun panels, event BGMs, and NPC/boss voices); `--include-historical-cg` adds verified historical seasonal `ship/full{,_dmg}` art.
+  常驻补齐常规多阶段海域（`5-6` / `7-2` / `7-3` / `7-5` 扩图层与多血条）、完整血条语法与 `img_l` 亮图、`ship/power_up{,_dmg}`、`map_fairy`、`bgm/port/000`、精确教程/SE/道具表、`EventConst` 休季误报抑制与 `_info` 链校验；按需加 `--include-events` 可抓取官服在线的二期 HTML5 活动全套资源（`042..062` 海域/血条/活动 UI/面板/BGM/NPC 语音），加 `--include-historical-cg` 可一并归档历史限定旧立绘。
 
 ### 2. Zero-`eval` Static `main.js` Rule Extractor (`src/sync/mainjs-extract.js`)
 - Decodes KanColle's obfuscated `kcs2/js/main.js` string table purely statically (no `eval`, `new Function`, or `vm`), supporting both head-positioned (`6.3.6.0`) and hoisted tail-positioned (`6.3.8.0+`) string tables in ~200 ms, with graceful fallback to `src/proxy/preloader/extra-manifest.json`.
@@ -72,7 +74,16 @@ node src/sync/cli.js --mode sync --latest \
   --categories voice \
   --concurrency 6
 
-# 5. Re-audit merged base + delta / 合并复检（确认 missing=0 且 outdated=0）
+# 5. Optional: Sync verified Phase-2 HTML5 event archive (042..062) & historical seasonal CGs
+#    可选：同步官服二期 HTML5 历届活动全套资源与历史限定旧立绘（支持 --report-json 输出逐文件 SHA-256）
+node src/sync/cli.js --mode sync --pin-base \
+  --base ./cache \
+  --target ./cache-delta-events \
+  --include-events --include-historical-cg \
+  --concurrency 6 \
+  --report-json ./delta-events-report.json
+
+# 6. Re-audit merged base + delta / 合并复检（确认 missing=0 且 outdated=0）
 node src/sync/cli.js --mode audit --latest --base ./cache --target ./cache-delta
 
 # Run offline unit tests / 运行离线单测

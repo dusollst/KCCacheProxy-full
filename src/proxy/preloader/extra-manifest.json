@@ -32,7 +32,10 @@
       "item_ilist_teruterubozu.json", "item_ilist_teruterubozu.png"
     ],
     "map": [
-      "map_enemy_bannerframes.json", "map_enemy_bannerframes.png"
+      "map_common.json", "map_common.png",
+      "map_enemy_bannerframes.json", "map_enemy_bannerframes.png",
+      "map_fairy.json", "map_fairy.png",
+      "map_fairy_xmas.json", "map_fairy_xmas.png"
     ],
     "port": [
       "port_ships.json", "port_ships.png",
@@ -42,7 +45,9 @@
       "record_airbase_maint.json", "record_airbase_maint.png"
     ],
     "remodel": [
+      "remodel_gradeup_skin_3k.json", "remodel_gradeup_skin_3k.png",
       "remodel_hangarexpansion.json", "remodel_hangarexpansion.png",
+      "remodel_powerup_skin_3k.json", "remodel_powerup_skin_3k.png",
       "remodel_preset.json", "remodel_preset.png",
       "remodel_preset_slot_text.json", "remodel_preset_slot_text.png",
       "remodel_pumpkin.json", "remodel_pumpkin.png"
@@ -59,7 +64,12 @@
       "alert/alert_59.png",
       "alert/alert_60.png",
       "alert/alert_61.png",
-      "alert/alert_62.png"
+      "alert/alert_62.png",
+      "event_maesetsu/320_1873b.png",
+      "event_maesetsu/321_63931.png",
+      "event_maesetsu/322_b6d69.png",
+      "event_maesetsu/323_10a6f.png",
+      "event_maesetsu/324_d92f0.png"
     ],
     "title": [
       "01.jpg",
@@ -72,6 +82,21 @@
     ],
     "tutorial": [
       "bg.png",
+      "chara/c009_bg.png",
+      "chara/c009_full.png",
+      "chara/c009_txt.png",
+      "chara/c033_bg.png",
+      "chara/c033_full.png",
+      "chara/c033_txt.png",
+      "chara/c037_bg.png",
+      "chara/c037_full.png",
+      "chara/c037_txt.png",
+      "chara/c046_bg.png",
+      "chara/c046_full.png",
+      "chara/c046_txt.png",
+      "chara/c094_bg.png",
+      "chara/c094_full.png",
+      "chara/c094_txt.png",
       "crumb_bg.png",
       "message_box.png",
       "title_bg.png",

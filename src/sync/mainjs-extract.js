@@ -127,6 +127,9 @@ function extractUi(code, modules) {
         }
     }
     for (const [, category, name] of code.matchAll(pattern(String.raw`['"](?:\/?kcs2\/)?img\/([\w-]+)\/(${FILE})['"]`, 'g'))) add(category, name);
+    for (const module of modules.filter(source => source.includes('img/sally/event_maesetsu'))) {
+        for (const [, name] of module.matchAll(/['"]\/(\d+_[0-9a-f]+\.png)['"]/gi)) add('sally', `event_maesetsu/${name}`);
+    }
     // Tutorial uses PIXI's loader and a module-local img/ directory.
     for (const module of modules.filter(source => source.includes('tutorial_main.json'))) {
         const folder = module.match(/['"]img\/([\w-]+)['"]/);
@@ -162,6 +165,19 @@ function switchCases(code, name) {
     return code.match(pattern(String.raw`${definition}([\s\S]*?)\bdefault\s*:`))?.[1] || '';
 }
 
+function extractEventConst(code) {
+    const block = code.match(/["']EventConst["']\s*\]\s*=\s*void\s+0x0\s*,\s*function\s*\(\s*[\w$]+\s*\)\s*\{([\s\S]{0,600}?)\}/)
+        || code.match(/\bEventConst\b[^{};]{0,120}\{([\s\S]{0,600}?)\}/);
+    const source = block?.[1] || '';
+    const flags = {};
+    for (const [, name, value] of source.matchAll(/(?:\.|\[['"])(AREA_ID|FRIENDLY|KEIKAIJIN|HALLOWEEN|SANMA|SETSUBUN|TERUTERU_BOZU)(?:['"]\])?\s*=\s*(-?(?:0x[\da-fA-F]+|\d+)|!0x[01]|true|false)/g)) {
+        flags[name] = value === 'true' || value === '!0x0' ? true
+            : value === 'false' || value === '!0x1' ? false
+            : value.startsWith('-') ? -Number(value.slice(1)) : Number(value);
+    }
+    return flags;
+}
+
 function extractLive(code) {
     const modules = code.split(/\},\s*0x[\da-f]+\s*\([\w$,\s]+\)\s*\{\s*['"]use strict['"]\s*;/g);
     const array = name => code.match(pattern(String.raw`${member(name)}\s*=\s*\[([^\]]*)\]`))?.[1] || '';
@@ -190,6 +206,7 @@ function extractRulesFromMainJs(rawOrDecodedCode, { fallbackPath = FALLBACK } = 
     const fallback = JSON.parse(fs.readFileSync(fallbackPath, 'utf8'));
     const { decoded, decodedOk, warnings } = decodeMainJs(rawOrDecodedCode);
     const live = decodedOk ? extractLive(decoded) : {};
+    const eventConst = decodedOk ? extractEventConst(decoded) : {};
     const missing = Object.keys(live).filter(key => !Object.keys(live[key]).length);
     const extractedLive = Object.keys(live).length > missing.length;
     if (missing.length) warnings.push(`main.js rules missing: ${missing.join(', ')}; using fallback`);
@@ -205,7 +222,7 @@ function extractRulesFromMainJs(rawOrDecodedCode, { fallbackPath = FALLBACK } = 
         excludeSlotResources: [...new Map(exclusions).values()],
         specificAlbumImageLists: { ...fallback.specificAlbumImageLists, ...live.specificAlbumImageLists },
         furnitureExtraWdIds: sortedIds(list('furnitureExtraWdIds')),
-        titlecallMax: fallback.titlecallMax || {}, panels: fallback.panels || [],
+        titlecallMax: fallback.titlecallMax || {}, panels: fallback.panels || [], eventConst,
         extractedLive, warnings, elapsedMs: Date.now() - started
     };
 }

@@ -71,12 +71,30 @@ function formatAuditReport(audit, { baseVersion, targetVersion, warnings = [] } 
     return rows.join('\n');
 }
 
-function panelImages(data) {
+const MISSING_PANEL_SHIPS = new Set(['ff_chara_134', 'ff_chara_383_summer']);
+
+function panelImages(data, urlPath = '') {
     // An atlas has one sheet. Its frame names are texture keys, not individual files.
-    if (typeof data.meta?.image === 'string') return [data.meta.image];
-    return [data, data.frames || {}].flatMap(object => Object.entries(object).flatMap(([key, value]) =>
-        [key, value, value?.image, value?.path].filter(reference => typeof reference === 'string' && /\.png$/i.test(reference))
-    ));
+    if (typeof data.meta?.image === 'string') return [{ rel: data.meta.image, reason: null }];
+    const out = [];
+    if (urlPath.endsWith('/ship_image.json')) {
+        for (const value of Object.values(data)) {
+            if (typeof value?.name === 'string' && value.name) {
+                out.push({ rel: `ship/${value.name}.png`, reason: MISSING_PANEL_SHIPS.has(value.name) ? 'panel_ship_missing' : null });
+            }
+            if (urlPath.includes('/setsubun_panel/') && Number.isInteger(value?.voice_id)) {
+                out.push({ abs: `/kcs/sound/kc9999/${value.voice_id}.mp3`, subtype: 'panel_voice', reason: null });
+            }
+        }
+    }
+    for (const object of [data, data.frames || {}]) {
+        for (const [key, value] of Object.entries(object)) {
+            for (const reference of [key, value, value?.image, value?.path]) {
+                if (typeof reference === 'string' && /\.png$/i.test(reference)) out.push({ rel: reference, reason: null });
+            }
+        }
+    }
+    return out;
 }
 
 function expandSecondaryItems(store, syncedItems, { serverOrigin } = {}) {
@@ -84,11 +102,14 @@ function expandSecondaryItems(store, syncedItems, { serverOrigin } = {}) {
     const items = [];
     for (const item of syncedItems) {
         if (!item.urlPath.endsWith('.json')) continue;
-        const { category, urlPath, version } = item;
-        const gauge = category === 'map' && urlPath.startsWith('/kcs2/resources/gauge/');
-        const movable = category === 'furniture' && urlPath.startsWith('/kcs2/resources/furniture/movable/');
-        const script = category === 'furniture' && urlPath.startsWith('/kcs2/resources/furniture/scripts/');
-        if (category !== 'ui' && category !== 'panels' && !gauge && !movable && !script) continue;
+        const { urlPath, version } = item;
+        const uiAtlas = urlPath.startsWith('/kcs2/img/');
+        const mapAtlas = urlPath.startsWith('/kcs2/resources/map/') && /_image\d*\.json$/i.test(urlPath);
+        const panel = urlPath.startsWith('/kcs2/resources/friendly_panel/') || urlPath.startsWith('/kcs2/resources/setsubun_panel/');
+        const gauge = urlPath.startsWith('/kcs2/resources/gauge/');
+        const movable = urlPath.startsWith('/kcs2/resources/furniture/movable/');
+        const script = urlPath.startsWith('/kcs2/resources/furniture/scripts/');
+        if (!uiAtlas && !mapAtlas && !panel && !gauge && !movable && !script) continue;
 
         const buffer = store.readCachedBuffer(urlPath);
         if (!buffer) continue;
@@ -99,19 +120,19 @@ function expandSecondaryItems(store, syncedItems, { serverOrigin } = {}) {
             continue;
         }
         if (!data || typeof data !== 'object') continue;
-        const add = (pathname, subtype, query = version, entityId = item.entityId) => {
+        const add = (pathname, subtype, query = version, entityId = item.entityId, expected404Reason = item.expected404Reason ?? null) => {
             const url = new URL(pathname, serverOrigin || item.url);
             url.search = query || '';
             if (seen.has(url.pathname)) return;
             seen.add(url.pathname);
-            items.push({ ...item, url: url.href, urlPath: url.pathname, version: url.search, subtype, entityId });
+            items.push({ ...item, url: url.href, urlPath: url.pathname, version: url.search, subtype, entityId, expected404Reason });
         };
         if (gauge) {
-            for (const image of [data.img, data.vertical?.img]) {
-                if (typeof image !== 'string' || !image) continue;
-                for (const suffix of ['.png', '_light.png']) {
-                    add(`/kcs2/resources/gauge/${image}${suffix}`, 'gauge_image', '');
-                }
+            for (const part of [data, data.vertical]) {
+                if (!part || typeof part.img !== 'string' || !part.img) continue;
+                const light = typeof part.img_l === 'string' && part.img_l ? part.img_l : `${part.img}_light`;
+                add(`/kcs2/resources/gauge/${part.img}.png`, 'gauge_image', '');
+                add(`/kcs2/resources/gauge/${light}.png`, 'gauge_image', '');
             }
         } else if (script) {
             const action = data[data.standard?.hitarea?.state];
@@ -128,16 +149,93 @@ function expandSecondaryItems(store, syncedItems, { serverOrigin } = {}) {
                     for (const ext of ['json', 'png']) add(`${stem}_${index}.${ext}`, 'movable_split');
                 }
             }
-        } else {
-            const images = category === 'panels' ? panelImages(data) : [data.meta?.image];
-            for (const image of images) {
-                if (typeof image === 'string' && image && !/^(?:[/\\]|[\w+.-]+:)/.test(image)) {
-                    add(posix.join(posix.dirname(urlPath), image), 'sheet_image');
+        } else if (panel) {
+            for (const entry of panelImages(data, urlPath)) {
+                const reason = entry.reason || item.expected404Reason || null;
+                if (entry.abs) add(entry.abs, entry.subtype || 'sheet_image', '', null, reason);
+                else if (entry.rel && !/^(?:[/\\]|[\w+.-]+:)/.test(entry.rel)) {
+                    add(posix.join(posix.dirname(urlPath), entry.rel), 'sheet_image', version, item.entityId, reason);
                 }
+            }
+        } else {
+            const image = data.meta?.image;
+            if (typeof image === 'string' && image && !/^(?:[/\\]|[\w+.-]+:)/.test(image)) {
+                add(posix.join(posix.dirname(urlPath), image), 'sheet_image');
             }
         }
     }
     return items;
 }
 
-module.exports = { auditManifest, formatAuditReport, expandSecondaryItems };
+function validateMapChains(store, items, { requireFull = false } = {}) {
+    const readJson = pathname => {
+        const buf = store.readCachedBuffer(pathname);
+        if (!buf) return null;
+        try { return JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, '')); } catch { return null; }
+    };
+    const infoByMap = new Map();
+    const imageJsons = new Set();
+    for (const item of items) {
+        const info = item.urlPath.match(/^\/kcs2\/resources\/map\/(\d{3})\/(\d{2})_info(\d*)\.json$/);
+        if (info) {
+            const key = `${info[1]}/${info[2]}`;
+            if (!infoByMap.has(key)) infoByMap.set(key, new Set());
+            infoByMap.get(key).add(info[3] ? Number(info[3]) : 0);
+        }
+        if (/^\/kcs2\/resources\/map\/\d{3}\/\d{2}_image\d*\.json$/i.test(item.urlPath)) imageJsons.add(item.urlPath);
+    }
+    const brokenChains = [];
+    const brokenAtlases = [];
+    let validMaps = 0;
+    for (const [key, offsets] of infoByMap) {
+        const basePath = `/kcs2/resources/map/${key}_info.json`;
+        const baseData = readJson(basePath);
+        if (!baseData || !Array.isArray(baseData.spots)) {
+            if (requireFull || offsets.size > 1) {
+                brokenChains.push({ map: key, expected: basePath, reason: 'missing_or_invalid_base_info' });
+            }
+            continue;
+        }
+        const expectedOffsets = [...offsets].filter(n => n > 0).sort((a, b) => a - b);
+        const maxOffset = expectedOffsets.length ? expectedOffsets[expectedOffsets.length - 1] : 0;
+        let total = baseData.spots.length;
+        const visited = new Set([0]);
+        let ok = true;
+        while (offsets.has(total) || total < maxOffset) {
+            const nextPath = `/kcs2/resources/map/${key}_info${total}.json`;
+            const nextData = readJson(nextPath);
+            if (!nextData || !Array.isArray(nextData.spots)) {
+                brokenChains.push({ map: key, expected: nextPath, atSpots: total, reason: 'missing_or_invalid_chain_link' });
+                ok = false;
+                break;
+            }
+            visited.add(total);
+            if (nextData.spots.length === 0) break;
+            total += nextData.spots.length;
+        }
+        if (ok) {
+            for (const n of expectedOffsets) {
+                if (!visited.has(n)) {
+                    brokenChains.push({ map: key, expected: `/kcs2/resources/map/${key}_info${n}.json`, reason: 'unreachable_phase_offset' });
+                    ok = false;
+                }
+            }
+        }
+        if (ok) validMaps++;
+    }
+    for (const jsonPath of imageJsons) {
+        const data = readJson(jsonPath);
+        const image = data?.meta?.image;
+        if (typeof image !== 'string' || !image) {
+            if (requireFull) brokenAtlases.push({ jsonPath, reason: 'missing_or_invalid_atlas_json' });
+            continue;
+        }
+        const pngPath = posix.join(posix.dirname(jsonPath), image);
+        if (!store.resolveEntry(pngPath).existsOnDisk) {
+            brokenAtlases.push({ jsonPath, expectedPng: pngPath, reason: 'missing_atlas_png' });
+        }
+    }
+    return { mapsChecked: infoByMap.size, validMaps, atlasesChecked: imageJsons.size, brokenChains, brokenAtlases, ok: !brokenChains.length && !brokenAtlases.length };
+}
+
+module.exports = { auditManifest, formatAuditReport, expandSecondaryItems, validateMapChains };

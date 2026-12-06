@@ -1,6 +1,7 @@
 const assets = require('../proxy/preloader/assets.json');
 const staticUrls = require('../proxy/preloader/urls.json');
 const fallback = require('../proxy/preloader/extra-manifest.json');
+const defaultEventCatalog = require('../proxy/preloader/event-catalog.json');
 
 const CATEGORIES = Object.freeze([
     'core', 'gadget', 'static', 'ui', 'panels', 'world', 'map', 'useitem',
@@ -12,7 +13,7 @@ const GADGET_LIBRARIES = ['cookie', 'jquery.min', 'jss', 'rollover'];
 const FRIENDLY_SHIP_TYPES = [
     'card', 'card_dmg', 'banner', 'banner_dmg', 'banner_g_dmg', 'banner2', 'banner2_dmg', 'banner2_g_dmg',
     'character_full', 'character_full_dmg', 'character_up', 'character_up_dmg',
-    'remodel', 'remodel_dmg', 'supply_character', 'supply_character_dmg', 'album_status'
+    'power_up', 'power_up_dmg', 'remodel', 'remodel_dmg', 'supply_character', 'supply_character_dmg', 'album_status'
 ];
 const ENEMY_SHIP_TYPES = ['banner', 'banner_g_dmg', 'banner3', 'banner3_g_dmg'];
 const BREAK_SHIP_TYPES = ['banner_dmg_b', 'banner_g_dmg_b', 'banner3_dmg_b', 'banner3_g_dmg_b', 'banner3_dmg'];
@@ -21,8 +22,15 @@ const DEAD_SEASONAL = new Set([5358, 5433, 5434, 5435, 5439, 5440, 5441, 5446]);
 const VERIFIED_SEASONAL_DAMAGE = new Set(['6388:character_full_dmg']);
 const SLOT_TYPES = ['card', 'card_t', 'item_character', 'item_on', 'item_up', 'remodel', 'statustop_item'];
 const AIRUNIT_TYPES = ['airunit_fairy', 'airunit_banner', 'airunit_name'];
-const MISSING_FURNITURE = new Set([8, 32, 43, 62, 121, 131, 134, 150, 153, 163, 167, 169, 173, 177, 190, 191]);
-const MISSING_USE_ITEMS = new Set([2, 10, 31, 32, 33, 34, 44, 49, 50, 51, 53, 76]);
+const MISSING_FURNITURE = new Set([8, 43, 62, 121, 131, 134, 150, 153, 163, 167, 169, 173, 177, 190, 191]);
+const MISSING_USE_ITEMS = new Set([2, 10, 44, 50, 53, 76, 103]);
+const EXTRA_USE_ITEM_CARD_ = new Set([
+    49, 51, 52, 54, 57, 58, 59, 60, 64, 65, 68, 70, 71, 73, 74, 75, 77, 78,
+    90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 104, 105
+]);
+const REGULAR_MAP_EXPANSIONS = { '5-6': [18, 20, 36], '7-2': [10], '7-3': [9], '7-5': [14, 22] };
+const REGULAR_EXTRA_GAUGES = { '5-6': [2, 3], '7-2': [2], '7-3': [2], '7-5': [2, 3] };
+const TUTORIAL_VOICES = ['021', '022', '023_a', '024', '025', '026_a', '027', '028', '029', '030', '031', '032_a', '033', '034', '035'];
 const MISSING_SE = new Set([119, 232, 233, 234, 236, 251, 259, 260, 261, 262, 263]);
 const BASE_VOICE_LINES = [1, 25, 2, 3, 4, 28, 24, 8, 13, 9, 10, 26, 27, 11, 12, 5, 7, 14, 15, 16, 18, 17, 23, 19, 20, 21, 22];
 const REPAIR_VOICE_SHIPS = new Set([56, 160, 224, 65, 194, 268, 114, 200, 290, 123, 142, 295, 126, 398, 127, 399, 135, 304, 136, 418, 496]);
@@ -165,7 +173,10 @@ function addShips(add, { graphs, masters, shipGraphs, rules, includeAbyssalArmor
     }
 }
 
-function addVoices(add, { graphs, masters, rules, includeFriendVoices }) {
+function addVoices(add, { graphs, masters, rules, shipIds, includeFriendVoices }) {
+    if (shipIds == null) {
+        for (const file of TUTORIAL_VOICES) add(`${RESOURCES}/voice/tutorial/${file}.mp3`, 'tutorial');
+    }
     const special = new Set(rules.specialCgShipIds || []);
     for (const graph of graphs) {
         const id = Number(graph.api_id);
@@ -192,6 +203,19 @@ function addVoices(add, { graphs, masters, rules, includeFriendVoices }) {
     }
 }
 
+function offSeasonUiReason(category, file, eventConst, includeEvents) {
+    if (includeEvents || !eventConst || !Object.keys(eventConst).length) return null;
+    if (eventConst.AREA_ID === -1) {
+        if (category === 'common' && /^common_(?:event|selectable_event_reward)\./.test(file)) return 'event_inactive';
+        if (category === 'sally' && /^(?:event_maesetsu\/|sally_event|sally_strategymap)/.test(file)) return 'event_inactive';
+        if (category === 'battle_result' && /^battle_result_(?:event_|landing_)/.test(file)) return 'event_inactive';
+    }
+    if (eventConst.HALLOWEEN === false && /(?:item_ilist|remodel)_pumpkin\./.test(file)) return 'event_inactive';
+    if (eventConst.TERUTERU_BOZU === false && /item_ilist_teruterubozu\./.test(file)) return 'event_inactive';
+    if (eventConst.SANMA === false && /battle_result_sanma_fes\./.test(file)) return 'event_inactive';
+    return null;
+}
+
 const emitters = {
     core(add, { gameVersion }) {
         add('/gadget_html5/js/kcs_const.js', 'kcs_const');
@@ -205,20 +229,24 @@ const emitters = {
     static(add) {
         for (const url of staticUrls) add(`/${url}`, 'static');
     },
-    ui(add, { versions, rules }) {
+    ui(add, { versions, rules, includeEvents }) {
         for (const source of [assets, rules.uiAssets || {}]) {
             for (const [category, files] of Object.entries(source)) {
-                for (const file of files) add(`/kcs2/img/${category}/${file}`, category, null, versionQuery(versions[category]));
+                const version = changedVersion(versions[category]);
+                for (const file of files) {
+                    add(`/kcs2/img/${category}/${file}`, category, null, version, offSeasonUiReason(category, file, rules.eventConst, includeEvents));
+                }
             }
         }
         for (const file of ['bg_h.png', 'bg_y.png']) {
-            add(`/kcs2/img/common/bg_map/${file}`, 'bg_map', null, versionQuery(versions.map));
+            add(`/kcs2/img/common/bg_map/${file}`, 'bg_map', null, changedVersion(versions.map));
         }
     },
-    panels(add, { versions, rules }) {
+    panels(add, { versions, rules, includeEvents }) {
         for (const panel of rules.panels || []) {
-            const version = versionQuery(versions.resources?.[panel]);
-            add(`${RESOURCES}/${panel}/ship_image.json`, panel, null, version, version ? null : 'panel_inactive');
+            const version = changedVersion(versions.resources?.[panel]);
+            const reason = !includeEvents && !version ? 'panel_inactive' : null;
+            add(`${RESOURCES}/${panel}/ship_image.json`, panel, null, version, reason);
         }
     },
     world(add, { hostname }) {
@@ -229,13 +257,25 @@ const emitters = {
         for (const map of data.api_mst_mapinfo || []) {
             const { api_maparea_id: area, api_no: no } = map;
             const id = Number(area) * 10 + Number(no);
-            const version = versionQuery(versions.resources?.map?.[id]);
+            const version = changedVersion(versions.resources?.map?.[id]);
             const directory = `${RESOURCES}/map/${pad(area, 3)}/${pad(no, 2)}`;
             for (const [ext, subtype] of [['.png', 'map'], ['_info.json', 'info'], ['_image.json', 'image_json'], ['_image.png', 'image_png']]) {
                 add(directory + ext, subtype, id, version);
             }
-            if (map.api_required_defeat_count != null || map.api_max_maphp != null) {
-                add(`${RESOURCES}/gauge/${pad(area, 3)}${pad(no, 2)}.json`, 'gauge', id, version);
+            for (const spots of REGULAR_MAP_EXPANSIONS[`${area}-${no}`] || []) {
+                add(`${directory}_info${spots}.json`, 'info_phase', id, version);
+                add(`${directory}_image${spots}.json`, 'image_phase_json', id, version);
+                add(`${directory}_image${spots}.png`, 'image_phase_png', id, version);
+            }
+            const gaugeCount = Math.max(Number(map.api_gauge_num || 0), ...(REGULAR_EXTRA_GAUGES[`${area}-${no}`] || [0]));
+            if (map.api_required_defeat_count != null || map.api_max_maphp != null || gaugeCount > 0) {
+                const stem = `${RESOURCES}/gauge/${pad(area, 3)}${pad(no, 2)}`;
+                const extraE = Number(map.api_gauge_type_e) === 2;
+                for (let n = 1; n <= Math.max(1, gaugeCount); n++) {
+                    const key = n > 1 ? `${stem}_${n}` : stem;
+                    add(`${key}.json`, 'gauge', id, version);
+                    if (extraE) add(`${key}_e.json`, 'gauge', id, version);
+                }
             }
         }
     },
@@ -244,7 +284,7 @@ const emitters = {
             const id = Number(item.api_id);
             if (!item.api_name) continue;
             if (!MISSING_USE_ITEMS.has(id)) add(`${RESOURCES}/useitem/card/${pad(id, 3)}.png`, 'card', id);
-            if (id < 49 && id !== 10) add(`${RESOURCES}/useitem/card_/${pad(id, 3)}.png`, 'card_', id);
+            if ((id < 49 && id !== 10) || EXTRA_USE_ITEM_CARD_.has(id)) add(`${RESOURCES}/useitem/card_/${pad(id, 3)}.png`, 'card_', id);
         }
     },
     ship: addShips,
@@ -307,12 +347,13 @@ const emitters = {
             battle.push(map.api_moving_bgm, ...(map.api_map_bgm || []), ...(map.api_boss_bgm || []));
         }
         const port = [...range(101, 143), ...range(201, 249), ...(data.api_mst_bgm || []).map(track => track.api_id)];
+        add(getResourcePath(0, 'bgm', 'port', 'mp3'), 'port', 0);
         for (const [type, ids] of [['battle', battle], ['port', port], ['fanfare', range(1, 5)]]) {
             for (const id of positiveIds(ids)) add(getResourcePath(id, 'bgm', type, 'mp3'), type, id);
         }
     },
     se(add) {
-        for (const id of [...range(101, 120), ...range(201, 264), ...range(301, 327)]) {
+        for (const id of [...range(101, 120), ...range(201, 266), ...range(301, 336)]) {
             if (!MISSING_SE.has(id)) add(`${RESOURCES}/se/${id}.mp3`, 'se', id);
         }
     },
@@ -328,14 +369,15 @@ function selectEntities(rows = [], ids) {
 function buildManifest({
     serverOrigin = 'https://w15p.kancolle-server.com', gadgetOrigin = 'https://w00g.kancolle-server.com',
     gameVersion, versions = {}, start2, rules = fallback, categories = CATEGORIES, shipIds, equipIds, furnitureIds,
-    includeFriendVoices = false, includeAbyssalArmorBreakD = false
+    includeFriendVoices = false, includeAbyssalArmorBreakD = false,
+    includeEvents = false, includeHistoricalCg = false, eventCatalog = defaultEventCatalog
 } = {}) {
     const server = new URL(serverOrigin);
     const gadget = new URL(gadgetOrigin);
     const data = normalizeStart2(start2);
     const allGraphs = data.api_mst_shipgraph || [];
     const context = {
-        gameVersion, versions, data, rules, hostname: server.hostname, equipIds, includeFriendVoices, includeAbyssalArmorBreakD,
+        gameVersion, versions, data, rules, hostname: server.hostname, shipIds, equipIds, includeFriendVoices, includeAbyssalArmorBreakD, includeEvents,
         masters: new Map((data.api_mst_ship || []).map(row => [Number(row.api_id), row])),
         shipGraphs: new Map(allGraphs.map(row => [Number(row.api_id), row])),
         graphs: selectEntities(allGraphs, shipIds),
@@ -343,18 +385,32 @@ function buildManifest({
         furniture: selectEntities(data.api_mst_furniture, furnitureIds)
     };
     const selected = new Set(categories);
+    const shipIdSet = shipIds == null ? null : new Set(shipIds.map(Number));
+    const entityFiltered = { ship: shipIds != null, voice: shipIds != null, slot: equipIds != null, plane: equipIds != null, furniture: furnitureIds != null };
     const seen = new Set();
     const items = [], countsByCategory = {};
     for (const category of CATEGORIES) {
         if (!selected.has(category)) continue;
         countsByCategory[category] = 0;
-        emitters[category]((urlPath, subtype, entityId = null, version = '', expected404Reason = null) => {
+        const add = (urlPath, subtype, entityId = null, version = '', expected404Reason = null) => {
             if (seen.has(urlPath)) return;
             seen.add(urlPath);
             const origin = urlPath.startsWith('/gadget_html5/') ? gadget.origin : server.origin;
             items.push({ url: origin + urlPath + version, urlPath, version, category, subtype, entityId, expected404Reason });
             countsByCategory[category]++;
-        }, context);
+        };
+        emitters[category](add, context);
+        if (includeEvents && !entityFiltered[category]) {
+            for (const urlPath of eventCatalog?.event?.[category] || []) add(urlPath, 'event_archive');
+        }
+        if (includeHistoricalCg && category === 'ship') {
+            for (const urlPath of eventCatalog?.historicalCg || []) {
+                const match = urlPath.match(/\/(\d{4})_/);
+                const id = match ? Number(match[1]) : null;
+                if (shipIdSet && !shipIdSet.has(id)) continue;
+                add(urlPath, 'historical_cg', id);
+            }
+        }
     }
     return { items, countsByCategory };
 }
